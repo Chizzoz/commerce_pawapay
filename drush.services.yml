@@ -1,0 +1,6 @@
+services:
+  commerce_pawapay.commands:
+    class: \Drupal\commerce_pawapay\Drush\Commands\PawaPayCommands
+    arguments: ['@entity_type.manager']
+    tags:
+      - { name: drush.command }

@@ -1,0 +1,209 @@
+<?php
+
+/**
+ * @file
+ * Provides module functions for commerce_pawapay.
+ */
+
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Url;
+use Drupal\Core\Form\FormStateInterface;
+
+/**
+ * Implements hook_entity_base_field_info().
+ */
+function commerce_pawapay_entity_base_field_info(EntityTypeInterface $entity_type) {
+  if ($entity_type->id() === 'commerce_payment_method') {
+    $fields['pawapay_provider'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('PawaPay Provider'))
+      ->setDescription(t('The Mobile Money provider associated with this payment method.'));
+
+    $fields['pawapay_phone_number'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('PawaPay Phone Number'))
+      ->setDescription(t('The phone number associated with this payment method.'));
+
+    return $fields;
+  }
+}
+
+/**
+ * Implements hook_entity_operation().
+ */
+function commerce_pawapay_entity_operation(EntityInterface $entity) {
+  if ($entity->getEntityTypeId() !== 'commerce_order') {
+    return [];
+  }
+
+  /** @var \Drupal\commerce_order\Entity\OrderInterface $order */
+  $order = $entity;
+  
+  // We only show this on the individual order view page or operations list.
+  // In Drupal Commerce, payments are loaded to check if reconciliation is needed.
+  $payments = \Drupal::entityTypeManager()
+    ->getStorage('commerce_payment')
+    ->loadByProperties(['order_id' => $order->id()]);
+
+  $show_reconcile = FALSE;
+  foreach ($payments as $payment) {
+    /** @var \Drupal\commerce_payment\Entity\PaymentInterface $payment */
+    $gateway = $payment->getPaymentGateway();
+    if ($gateway && in_array($gateway->getPluginId(), ['pawapay', 'pawapay_offsite'])) {
+      $state = $payment->getState()->getId();
+      if (!in_array($state, ['completed', 'failed', 'refunded'])) {
+        $show_reconcile = TRUE;
+        break;
+      }
+    }
+  }
+
+  if ($show_reconcile && \Drupal::currentUser()->hasPermission('administer commerce_order')) {
+    $operations['reconcile'] = [
+      'title' => t('Reconcile PawaPay'),
+      'weight' => 20,
+      'url' => Url::fromRoute('commerce_pawapay.order_reconcile', [
+        'commerce_order' => $order->id(),
+      ]),
+    ];
+    return $operations;
+  }
+
+  return [];
+}
+
+/**
+ * Implements hook_form_BASE_FORM_ID_alter() for commerce_order_edit_form.
+ */
+function commerce_pawapay_form_commerce_order_edit_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  /** @var \Drupal\commerce_order\Entity\OrderInterface $order */
+  $order = $form_state->getFormObject()->getEntity();
+  
+  // Logic to check if reconciliation is needed.
+  $payments = \Drupal::entityTypeManager()
+    ->getStorage('commerce_payment')
+    ->loadByProperties(['order_id' => $order->id()]);
+
+  $show_reconcile = FALSE;
+  foreach ($payments as $payment) {
+    /** @var \Drupal\commerce_payment\Entity\PaymentInterface $payment */
+    $gateway = $payment->getPaymentGateway();
+    if ($gateway && in_array($gateway->getPluginId(), ['pawapay', 'pawapay_offsite'])) {
+      $state = $payment->getState()->getId();
+      if (!in_array($state, ['completed', 'failed', 'refunded'])) {
+        $show_reconcile = TRUE;
+        break;
+      }
+    }
+  }
+
+  if ($show_reconcile && \Drupal::currentUser()->hasPermission('administer commerce_order')) {
+    $form['actions']['reconcile'] = [
+      '#type' => 'link',
+      '#title' => t('Reconcile PawaPay'),
+      '#attributes' => [
+        'class' => ['button'],
+      ],
+      '#url' => Url::fromRoute('commerce_pawapay.order_reconcile', [
+        'commerce_order' => $order->id(),
+      ]),
+      '#weight' => 50, // Place it after most common actions.
+    ];
+  }
+}
+
+/**
+ * Implements hook_menu_local_actions_alter().
+ */
+function commerce_pawapay_menu_local_actions_alter(&$local_actions) {
+  // We can't easily do dynamic visibility here without a custom class,
+  // so we ensure the button is registered and the controller handles access/logic.
+  // However, for immediate visibility, adding a static action is often better.
+}
+
+/**
+ * Implements hook_cron().
+ */
+function commerce_pawapay_cron() {
+  $entity_type_manager = \Drupal::entityTypeManager();
+  $payment_storage = $entity_type_manager->getStorage('commerce_payment');
+  $gateway_storage = $entity_type_manager->getStorage('commerce_payment_gateway');
+
+  // Find all PawaPay gateways (both standard and offsite).
+  $gateway_ids = $gateway_storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('plugin', ['pawapay', 'pawapay_offsite'], 'IN')
+    ->execute();
+
+  if (empty($gateway_ids)) {
+    return;
+  }
+
+  // Find all pending payments from these gateways.
+  $query = $payment_storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('payment_gateway', $gateway_ids, 'IN')
+    ->condition('state', ['completed', 'failed', 'refunded'], 'NOT IN')
+    ->range(0, 50); // Process in batches of 50.
+
+  $payment_ids = $query->execute();
+  if (empty($payment_ids)) {
+    return;
+  }
+
+  $payments = $payment_storage->loadMultiple($payment_ids);
+  foreach ($payments as $payment) {
+    /** @var \Drupal\commerce_payment\Entity\PaymentInterface $payment */
+    try {
+      $gateway = $payment->getPaymentGateway();
+      $plugin = $gateway->getPlugin();
+      // Ensure the plugin has our reconciliation method.
+      if (method_exists($plugin, 'checkPaymentStatus')) {
+        $plugin->checkPaymentStatus($payment);
+      }
+    }
+    catch (\Exception $e) {
+      \Drupal::logger('commerce_pawapay')->error('Background reconciliation failed for payment @id: @message', [
+        '@id' => $payment->id(),
+        '@message' => $e->getMessage(),
+      ]);
+    }
+  }
+}
+/**
+ * Implements hook_form_alter().
+ */
+function commerce_pawapay_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  // Attach the checkout UX library to the checkout form.
+  if (str_starts_with($form_id, 'commerce_checkout_flow_')) {
+    $form['#attached']['library'][] = 'commerce_pawapay/checkout';
+
+    // Display payment instructions on the review page above the checkout actions.
+    if (isset($form['#step_id']) && $form['#step_id'] === 'review') {
+      /** @var \Drupal\commerce_checkout\Plugin\Commerce\CheckoutFlow\CheckoutFlowInterface $checkout_flow */
+      $checkout_flow = $form_state->getFormObject();
+      $order = $checkout_flow->getOrder();
+      if ($order->hasField('payment_gateway') && !$order->get('payment_gateway')->isEmpty()) {
+        /** @var \Drupal\commerce_payment\Entity\PaymentGatewayInterface $gateway */
+        $gateway = $order->get('payment_gateway')->entity;
+        if ($gateway) {
+          $plugin = $gateway->getPlugin();
+          $configuration = $plugin->getConfiguration();
+          if (!empty($configuration['instructions']['value'])) {
+            $form['actions']['payment_instructions'] = [
+              '#type' => 'container',
+              '#attributes' => [
+                'class' => ['payment-instructions', 'bg-blue-50', 'p-6', 'mb-6', 'border', 'border-blue-100', 'rounded-sm'],
+                'style' => 'background-color: #eff6ff; border: 1px solid #dbeafe; padding: 1.5rem; margin-bottom: 1.5rem; width: 100%; box-sizing: border-box;',
+              ],
+              'instruction_text' => [
+                '#markup' => '<div class="font-bold mb-2">' . t('Payment Instructions') . '</div><div>' . nl2br($configuration['instructions']['value']) . '</div>',
+              ],
+              '#weight' => -10,
+            ];
+          }
+        }
+      }
+    }
+  }
+}

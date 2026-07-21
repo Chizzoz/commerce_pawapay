@@ -1,0 +1,47 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the commerce_pawapay module.
+ */
+
+use Drupal\Core\Field\BaseFieldDefinition;
+
+/**
+ * Implements hook_install().
+ */
+function commerce_pawapay_install() {
+  // Ensure the base fields are installed on the commerce_payment_method entity.
+  $definition_manager = \Drupal::entityDefinitionUpdateManager();
+  
+  $provider_definition = BaseFieldDefinition::create('string')
+    ->setLabel(t('PawaPay Provider'))
+    ->setDescription(t('The Mobile Money provider associated with this payment method.'));
+    
+  $phone_definition = BaseFieldDefinition::create('string')
+    ->setLabel(t('PawaPay Phone Number'))
+    ->setDescription(t('The phone number associated with this payment method.'));
+
+  $definition_manager->installFieldStorageDefinition('pawapay_provider', 'commerce_payment_method', 'commerce_pawapay', $provider_definition);
+  $definition_manager->installFieldStorageDefinition('pawapay_phone_number', 'commerce_payment_method', 'commerce_pawapay', $phone_definition);
+}
+
+/**
+ * Install the PawaPay provider and phone number fields on payment methods.
+ */
+function commerce_pawapay_update_8001() {
+  $definition_manager = \Drupal::entityDefinitionUpdateManager();
+  
+  $provider_definition = BaseFieldDefinition::create('string')
+    ->setLabel(t('PawaPay Provider'))
+    ->setDescription(t('The Mobile Money provider associated with this payment method.'));
+    
+  $phone_definition = BaseFieldDefinition::create('string')
+    ->setLabel(t('PawaPay Phone Number'))
+    ->setDescription(t('The phone number associated with this payment method.'));
+
+  $definition_manager->installFieldStorageDefinition('pawapay_provider', 'commerce_payment_method', 'commerce_pawapay', $provider_definition);
+  $definition_manager->installFieldStorageDefinition('pawapay_phone_number', 'commerce_payment_method', 'commerce_pawapay', $phone_definition);
+  
+  return t('PawaPay mobile money fields have been added to payment methods.');
+}

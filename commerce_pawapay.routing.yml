@@ -1,0 +1,24 @@
+commerce_pawapay.webhook.payments:
+  path: "/api/webhooks/payments"
+  defaults:
+    _controller: '\Drupal\commerce_pawapay\Controller\WebhookController::handlePaymentWebhook'
+    _title: "PawaPay Payment Webhook"
+  requirements:
+    _access: "TRUE"
+
+commerce_pawapay.webhook.refunds:
+  path: "/api/webhooks/refunds"
+  defaults:
+    _controller: '\Drupal\commerce_pawapay\Controller\WebhookController::handleRefundWebhook'
+    _title: "PawaPay Refund Webhook"
+  requirements:
+    _access: "TRUE"
+
+commerce_pawapay.order_reconcile:
+  path: "/admin/commerce/orders/{commerce_order}/reconcile"
+  defaults:
+    _controller: '\Drupal\commerce_pawapay\Controller\ReconcileController::reconcile'
+    _title: "Reconcile PawaPay Payments"
+  requirements:
+    _permission: "administer commerce_order"
+    commerce_order: \d+

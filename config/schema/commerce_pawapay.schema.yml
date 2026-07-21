@@ -1,0 +1,40 @@
+commerce_payment.commerce_payment_gateway.plugin.pawapay:
+  type: commerce_payment_gateway_configuration
+  mapping:
+    instructions:
+      type: text_format
+      label: "Payment instructions"
+    mode:
+      type: string
+      label: "Mode"
+    sandbox_token:
+      type: string
+      label: "Sandbox API Token"
+    production_token:
+      type: string
+      label: "Production API Token"
+    signature_key_id:
+      type: string
+      label: "Signature Key ID"
+    signature_private_key:
+      type: string
+      label: "Signature Private Key"
+
+commerce_payment.commerce_payment_gateway.plugin.pawapay_offsite:
+  type: commerce_payment_gateway_configuration
+  mapping:
+    mode:
+      type: string
+      label: "Mode"
+    sandbox_token:
+      type: string
+      label: "Sandbox API Token"
+    production_token:
+      type: string
+      label: "Production API Token"
+    signature_key_id:
+      type: string
+      label: "Signature Key ID"
+    signature_private_key:
+      type: string
+      label: "Signature Private Key"

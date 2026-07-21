@@ -1,0 +1,6 @@
+commerce_pawapay.order_reconcile_action:
+  route_name: commerce_pawapay.order_reconcile
+  title: 'Reconcile PawaPay'
+  appears_on:
+    - entity.commerce_order.canonical
+  weight: 10

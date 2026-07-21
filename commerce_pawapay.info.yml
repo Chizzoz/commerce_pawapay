@@ -1,0 +1,7 @@
+name: "Commerce PawaPay"
+type: module
+description: "Provides a PawaPay payment gateway for Drupal Commerce."
+package: Commerce (Payment)
+core_version_requirement: ^9 || ^10 || ^11
+dependencies:
+  - commerce:commerce_payment

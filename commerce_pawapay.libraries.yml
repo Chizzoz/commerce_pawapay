@@ -1,0 +1,11 @@
+checkout:
+  version: 1.x
+  js:
+    js/commerce_pawapay_checkout.js: {}
+  css:
+    theme:
+      css/commerce_pawapay_checkout.css: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
+    - core/drupal.form
